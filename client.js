@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } = React
 
     const NS = 'handwriting-notebook'
-    const CLIENT_VERSION = '0.2.21'
+    const CLIENT_VERSION = '0.2.22'
     const PANEL_ID = 'handwriting-notebook'
     const API = {
       index: '/api/handwriting-notebook/index',
@@ -39,7 +39,9 @@ window.__ModuleLoader__.load({
       { id: 'pan', label: '平移', icon: 'pan' },
     ]
     const COLORS = ['#262626', '#1f5eff', '#e5484d', '#1a9e6d', '#e08a00', '#8b5cf6']
-    const AUTO_SAVE_MS = 800
+    const AUTO_SAVE_MS = 2000
+    const SAVE_THROTTLE_MS = 15000
+    const PALM_GUARD_MS = 400
     const MAX_CONTEXT_IMAGES = 4
     const MAX_CONTEXT_RECORDINGS = 4
     const PROACTIVE_IDLE_MS = 18000
@@ -601,6 +603,8 @@ window.__ModuleLoader__.load({
       const tapRef = useRef({ active: 0, max: 0, moved: false, started: 0, x: 0, y: 0, lastAt: 0, lastCount: 0 })
       // 单指连击：双击撤销、三击重做（平板/手机没有 Ctrl+Z，这是主要入口）
       const singleTapRef = useRef({ at: 0, x: 0, y: 0, count: 0 })
+      // 笔尖轻点：连点两下＝撤销（用笔记的人不会为了撤销去换手指）
+      const penTapRef = useRef({ at: 0, x: 0, y: 0, dot: null })
       const imageCacheRef = useRef(new Map())
       const sizeRef = useRef({ w: 1, h: 1, dpr: 1 })
       const [zoomLabel, setZoomLabel] = useState(100)
@@ -1087,8 +1091,8 @@ window.__ModuleLoader__.load({
         // 单指连击（「手指不书写」时）：双击撤销、三击重做；连击按落点聚集判断
         if (quick && tap.max === 1 && !fingerDraw) {
           const seq = singleTapRef.current
-          const near = seq.count > 0 && Math.hypot(event.clientX - seq.x, event.clientY - seq.y) < 28
-          if (near && now - seq.at < 320) seq.count += 1
+          const near = seq.count > 0 && Math.hypot(event.clientX - seq.x, event.clientY - seq.y) < 36
+          if (near && now - seq.at < 380) seq.count += 1
           else { seq.count = 1; seq.x = event.clientX; seq.y = event.clientY }
           seq.at = now
           if (seq.count === 2) {
@@ -1130,9 +1134,11 @@ window.__ModuleLoader__.load({
         const isTouch = event.pointerType === 'touch'
         if (event.pointerType === 'pen') lastPenRef.current = Date.now()
         if (isTouch) {
-          if (Date.now() - lastPenRef.current < 1200 && !fingerDraw) return
+          // 笔落笔后的手掌误触：只拦「拖动/缩放」，短促轻点放行给双击撤销判定
+          const palmGuard = !fingerDraw && Date.now() - lastPenRef.current < PALM_GUARD_MS
           touchTapDown(event)
           touchesRef.current.set(event.pointerId, screenPoint(event))
+          if (palmGuard) return
           if (touchesRef.current.size >= 2) {
             dragRef.current = null
             marqueeRef.current = null
@@ -1193,7 +1199,7 @@ window.__ModuleLoader__.load({
         if (activeTool === 'pen' || activeTool === 'ballpoint' || activeTool === 'highlighter') {
           pushUndo()
           const stroke = { id: uid('s'), tool: activeTool, color, width, points: [point] }
-          dragRef.current = { kind: 'draw', pointerId: event.pointerId, stroke }
+          dragRef.current = { kind: 'draw', pointerId: event.pointerId, stroke, started: Date.now() }
           schedule()
         }
       }, [beginPreview, color, eraseAt, fingerDraw, openEditor, pushUndo, schedule, screenPoint, tool, touchTapDown, width, worldPoint])
@@ -1301,6 +1307,38 @@ window.__ModuleLoader__.load({
           schedule()
           return
         }
+        // 笔尖快速轻点两下＝撤销：两下留下的墨点都清掉，再撤销一笔真实笔画
+        if (event.pointerType === 'pen' && drag.kind === 'draw' && drag.stroke) {
+          const now = Date.now()
+          const tapLike = drag.stroke.points.length <= 2 && now - (drag.started || now) < 320
+          if (tapLike) {
+            const penTap = penTapRef.current
+            const near = penTap.at > 0 && now - penTap.at < 380
+              && Math.hypot(event.clientX - penTap.x, event.clientY - penTap.y) < 36
+            if (near && penTap.dot) {
+              undoRef.current.pop()
+              undoRef.current.pop()
+              const dots = new Set([penTap.dot.id, drag.stroke.id])
+              dataRef.current.strokes = dataRef.current.strokes.filter((s) => !dots.has(s.id))
+              penTapRef.current = { at: 0, x: 0, y: 0, dot: null }
+              cacheDirtyRef.current = true
+              if (undoRef.current.length) {
+                redoRef.current = []
+                undo()
+              } else {
+                schedule()
+              }
+              emitHistory()
+              if (props.onDirty) props.onDirty()
+              dragRef.current = null
+              if (props.onGesture) props.onGesture(1, 'undo')
+              return
+            }
+            penTapRef.current = { at: now, x: event.clientX, y: event.clientY, dot: drag.stroke }
+          } else {
+            penTapRef.current = { at: 0, x: 0, y: 0, dot: null }
+          }
+        }
         if (drag.kind === 'draw' && drag.stroke && drag.stroke.points.length) {
           dataRef.current.strokes.push(drag.stroke)
           cacheDirtyRef.current = true
@@ -1328,7 +1366,7 @@ window.__ModuleLoader__.load({
         dragRef.current = null
         schedule()
         emitHistory()
-      }, [emitHistory, endPreview, fingerDraw, props.onDirty, schedule, setSelection, touchTapEnd])
+      }, [emitHistory, endPreview, fingerDraw, props.onDirty, props.onGesture, schedule, setSelection, touchTapEnd, undo])
 
       const onWheel = useCallback((event) => {
         event.preventDefault()
@@ -2081,7 +2119,7 @@ window.__ModuleLoader__.load({
       const scheduleSave = useCallback(() => {
         setSaveState((previous) => (previous === 'saving' ? previous : 'dirty'))
         clearTimeout(saveTimerRef.current)
-        if (Date.now() - lastPersistAtRef.current >= 5000) {
+        if (Date.now() - lastPersistAtRef.current >= SAVE_THROTTLE_MS) {
           persist()
           return
         }

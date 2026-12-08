@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.22
+- 撤回手势修好（之前「要等一会儿再双击才成功」的真因）：掌压抑制原来是「笔落笔后 1.2 秒内的手指触摸直接丢弃」，现在只拦拖动/缩放，短促轻点放行，窗口 1.2s → 400ms。
+- 双击判定放宽：间隔 320ms → 380ms，落点半径 28px → 36px。
+- 笔尖连点两下也能撤销：识别为轻点后不吃墨（两个墨点一并清掉），直接回退一笔真实笔画。
+- 自动保存放缓：停笔防抖 800ms → 2s；连续书写节流 5s → 15s；切笔记/新建/关页面仍立即保存。
 ## 0.2.21
 - 包名统一为 `@local/handwriting-notebook`（`package.json`、`cordis.patch.yml`、客户端 id 三处一致）。原因：DSHM 的 profile 里残留着一条旧启动条目 `name: @local/handwriting-notebook`，卸载不会清掉它；把包名对齐后，pnpm 会把包装到 `node_modules/@local/handwriting-notebook`，这条旧条目就能正常解析激活，不会再报 `Cannot find package '@local/handwriting-notebook'`。
 
