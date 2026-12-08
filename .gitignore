@@ -1,0 +1,11 @@
+node_modules/
+config.json
+config.json.*
+notes/
+tmp/
+*.bak
+*.bak-*
+*.tgz
+_part*.js
+_dbg*
+_smoke*
