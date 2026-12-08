@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.20
+- 修「从 GitHub 装到别的机器上导入失败」：`cordis.patch.yml` 里的插件名原为本地软链名 `@local/handwriting-notebook`，远程装成 `dsh-handwriting-notebook` 后解析不到（`Cannot find package '@local/handwriting-notebook'`）。现包名、cordis 条目名、客户端 id 三处统一为 `dsh-handwriting-notebook`。
+
 ## 0.2.19
 - 新增插件内「AI 设置」面板（顶栏齿轮）：填 GLM Key、整理模型、问答模型、接口地址，由宿主写进 `config.json`。端侧（DSHM）没有文件系统入口，这是唯一能配 Key 的地方。
 - 新端点 `POST /api/handwriting-notebook/ai/config`：只接受非空字段（空 = 不改），`clearApiKey: true` 可清除；`GET /ai/status` 增加 `keyHint`（只回显后四位）。

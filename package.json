@@ -1,18 +1,9 @@
 {
   "name": "dsh-handwriting-notebook",
-  "version": "0.2.19",
-  "private": false,
+  "version": "0.2.20",
+  "private": true,
   "type": "module",
-  "description": "AI handwriting notebook for DeepSeek Harness: freehand canvas, notes, recording transcription and one-tap AI organize.",
-  "keywords": [
-    "dsh",
-    "dsh-plugin",
-    "deepseek-harness",
-    "handwriting",
-    "notebook",
-    "canvas"
-  ],
-  "license": "MIT",
+  "description": "AI interactive handwritten thinking notebook: freehand canvas, notes, and DSH conversations.",
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

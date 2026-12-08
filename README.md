@@ -418,7 +418,7 @@ Windows 默认 `C:\Users\<你>\.dsh\handwriting-notebook\`。
 
 ## 6. 看不到新按钮 / 手势不响应
 
-先确认你加载的是 **v0.2.19**：
+先确认你加载的是 **v0.2.20**：
 
 - 左侧只有「系统区」和「文件夹」，没有“最近”；
 - 收起按钮在左侧“思考本”标题右侧，不在画布边缘；
@@ -428,7 +428,7 @@ Windows 默认 `C:\Users\<你>\.dsh\handwriting-notebook\`。
 - 转写没出现时，桌面看小耳朵是否在本机 8771 监听（`ears_status` 或 `http://127.0.0.1:8771/health`）；DSHM 看 `$DSH_HOME/speech-to-text/hms-bridge` 是否存在且原生桥在轮询；录音本身仍会保存；
 - 看不到「+ 上下文」或旧版只有“读整张画布/讨论选区”两个按钮，说明浏览器仍加载旧前端：完全退出 DSH 再启动，或强制刷新；
 - 平板上连续做两次双指轻点（两次间隔 700 ms 内），应出现“已撤销（双指双击）”提示；
-- 插件版本在 `handwriting-notebook/package.json`，当前为 `0.2.19`。
+- 插件版本在 `handwriting-notebook/package.json`，当前为 `0.2.20`。
 
 如果还是旧界面：
 
