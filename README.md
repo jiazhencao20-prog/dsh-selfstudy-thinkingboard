@@ -6,7 +6,7 @@
 
 ```bash
 # 桌面端
-dsh plugin add github:<你的用户名>/dsh-handwriting-notebook
+dsh plugin add github:jiazhencao20-prog/dsh-selfstudy-thinkingboard
 ```
 
 插件页里也可以直接粘贴仓库地址安装。装完重启 DSH，新建会话就能看到「思考本」。
