@@ -1,0 +1,13 @@
+- insert:
+    - id: preset-notebook
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: notebook
+        order: 4
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: '你是我旁边的思考伙伴。回答简短直接，1–3 段，尽量 300 字内；看不清就说看不清，不要猜。'
+              complete: true
+              includeRuntimeContext: false
