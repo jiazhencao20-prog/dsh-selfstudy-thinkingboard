@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.21
+- 包名统一为 `@local/handwriting-notebook`（`package.json`、`cordis.patch.yml`、客户端 id 三处一致）。原因：DSHM 的 profile 里残留着一条旧启动条目 `name: @local/handwriting-notebook`，卸载不会清掉它；把包名对齐后，pnpm 会把包装到 `node_modules/@local/handwriting-notebook`，这条旧条目就能正常解析激活，不会再报 `Cannot find package '@local/handwriting-notebook'`。
+
 ## 0.2.20
 - 修「从 GitHub 装到别的机器上导入失败」：`cordis.patch.yml` 里的插件名原为本地软链名 `@local/handwriting-notebook`，远程装成 `dsh-handwriting-notebook` 后解析不到（`Cannot find package '@local/handwriting-notebook'`）。现包名、cordis 条目名、客户端 id 三处统一为 `dsh-handwriting-notebook`。
 

@@ -1,3 +1,3 @@
 - insert:
     - id: handwriting-notebook
-      name: dsh-handwriting-notebook
+      name: '@local/handwriting-notebook'

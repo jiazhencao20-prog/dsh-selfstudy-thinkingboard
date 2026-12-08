@@ -6,14 +6,14 @@
  * API; AI image submissions reuse the Session Controller's upload receipts.
  */
 window.__ModuleLoader__.load({
-  id: 'dsh-handwriting-notebook',
+  id: '@local/handwriting-notebook',
   factory(require) {
     const React = require('react')
     const h = React.createElement
     const { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } = React
 
     const NS = 'handwriting-notebook'
-    const CLIENT_VERSION = '0.2.20'
+    const CLIENT_VERSION = '0.2.21'
     const PANEL_ID = 'handwriting-notebook'
     const API = {
       index: '/api/handwriting-notebook/index',

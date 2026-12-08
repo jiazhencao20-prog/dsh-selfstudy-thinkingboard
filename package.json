@@ -1,6 +1,6 @@
 {
-  "name": "dsh-handwriting-notebook",
-  "version": "0.2.20",
+  "name": "@local/handwriting-notebook",
+  "version": "0.2.21",
   "private": true,
   "type": "module",
   "description": "AI interactive handwritten thinking notebook: freehand canvas, notes, and DSH conversations.",
