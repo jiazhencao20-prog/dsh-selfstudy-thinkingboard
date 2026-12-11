@@ -28,12 +28,14 @@ const PUBLIC_EXPORT_FOLDER = '思考本备份'
 const PUBLIC_EXPORT_NAME = 'handwriting-notebook-latest.json'
 const PUBLIC_EXPORT_ROOTS = [
   process.env.DSHM_PUBLIC_DIR || '',
+  process.env.DSHM_WORKSPACE || '',
+  '/storage/Users/currentUser/Download/com.dshm.dshclient',
+  '/storage/Users/currentUser/Download',
+  '/storage/Users/currentUser/Documents',
+  '/storage/Users/currentUser/Desktop',
   '/storage/media/100/local/files/Docs',
   '/storage/media/100/local/files/Documents',
   '/storage/media/100/local/files/Download',
-  '/storage/Users/currentUser/Documents',
-  '/storage/Users/currentUser/Download',
-  '/storage/Users/currentUser/Desktop',
 ].filter(Boolean)
 const HMS_QUEUE = path.join(DSH_HOME, 'speech-to-text', 'hms-bridge')
 const MAX_NOTE_BYTES = 24 * 1024 * 1024
@@ -51,7 +53,7 @@ const API_ACTIVITY = '/api/handwriting-notebook/activity'
 const API_AI_ORGANIZE = '/api/handwriting-notebook/ai/organize'
 const API_AI_STATUS = '/api/handwriting-notebook/ai/status'
 const API_AI_CONFIG = '/api/handwriting-notebook/ai/config'
-const PLUGIN_VERSION = '0.2.24'
+const PLUGIN_VERSION = '0.2.25'
 const AI_CONFIG_FILE = path.join(DATA_HOME, 'config.json')
 const AI_DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 const AI_DEFAULT_MODEL = 'glm-4.7-flash'
@@ -691,10 +693,24 @@ async function writeBackup(options = {}) {
   return { file: LATEST_BACKUP_FILE, notes: payload.notes.length, bytes: Buffer.byteLength(JSON.stringify(payload)) }
 }
 
+async function publicRoots() {
+  const roots = [...PUBLIC_EXPORT_ROOTS]
+  try {
+    const base = '/storage/Users/currentUser/Download'
+    for (const name of await fsp.readdir(base)) {
+      if (/dsh|deepseek|harness/i.test(name)) {
+        const candidate = path.join(base, name)
+        if (!roots.includes(candidate)) roots.push(candidate)
+      }
+    }
+  } catch {}
+  return roots
+}
+
 async function mirrorToPublicDir(file) {
   if (MODE !== 'local') return { skipped: true, reason: 'remote', attempts: [] }
   const attempts = []
-  for (const root of PUBLIC_EXPORT_ROOTS) {
+  for (const root of await publicRoots()) {
     const dir = path.join(root, PUBLIC_EXPORT_FOLDER)
     const target = path.join(dir, PUBLIC_EXPORT_NAME)
     try {

@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } = React
 
     const NS = 'handwriting-notebook'
-    const CLIENT_VERSION = '0.2.24'
+    const CLIENT_VERSION = '0.2.25'
     const PANEL_ID = 'handwriting-notebook'
     const API = {
       index: '/api/handwriting-notebook/index',

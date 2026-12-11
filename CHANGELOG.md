@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.25
+- 备份镜像优先写到 DSHM 自己的用户可见目录：`/storage/Users/currentUser/Download/com.dshm.dshclient/思考本备份/handwriting-notebook-latest.json`（DSHM 的 bundleName 是 `com.dshm.dshclient`，这个目录在「文件管理 > 下载」里能直接看到）。
+- 若首选目录不存在或无权限，再依次尝试 `Download`、`Documents`、`Desktop`、`/storage/media/100/local/files/{Docs,Documents,Download}`；并会扫描 `Download` 下名字含 dsh / deepseek / harness 的目录一并尝试。
+- 每次尝试的具体报错都会通过 `POST /api/handwriting-notebook/backup` 的 `attempts[]` 返回，界面 toast 会逐条列出，方便判断是"目录不存在"还是"没权限"。
 ## 0.2.24
 - 备份只保留 **一份最新文件**：`backup/latest.json`，每次备份直接覆盖（原子写：写 .tmp 再 rename）。不再按天堆多份，也不把一天的内容打包，永远是"最新版本覆盖旧版本"。
 - 节奏：宿主启动先备一次，之后每 5 分钟检查，同一份文件最多每 10 分钟重写一次；内容未变时体积与时间都不变。
