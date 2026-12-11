@@ -13,7 +13,7 @@ window.__ModuleLoader__.load({
     const { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } = React
 
     const NS = 'handwriting-notebook'
-    const CLIENT_VERSION = '0.2.22'
+    const CLIENT_VERSION = '0.2.23'
     const PANEL_ID = 'handwriting-notebook'
     const API = {
       index: '/api/handwriting-notebook/index',
@@ -21,6 +21,7 @@ window.__ModuleLoader__.load({
       save: '/api/handwriting-notebook/save',
       op: '/api/handwriting-notebook/op',
       export: '/api/handwriting-notebook/export',
+      backup: '/api/handwriting-notebook/backup',
       import: '/api/handwriting-notebook/import',
       activity: '/api/handwriting-notebook/activity',
       aiOrganize: '/api/handwriting-notebook/ai/organize',
@@ -3157,6 +3158,19 @@ window.__ModuleLoader__.load({
         }
       }, [showToast])
 
+      const backupNow = useCallback(async () => {
+        try {
+          showToast('正在备份…', 1500)
+          const response = await fetch(API.backup, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: '{}' })
+          const body = await response.json().catch(() => null)
+          if (!response.ok || !body || body.ok === false) throw new Error((body && body.error) || `备份失败 HTTP ${response.status}`)
+          const size = body.bytes ? `${(body.bytes / 1048576).toFixed(1)}MB` : ''
+          if (body.publicPath) showToast(`已备份 ${body.notes} 篇 ${size} → ${body.publicPath}`, 6000)
+          else showToast(`已备份 ${body.notes} 篇 ${size}（沙箱内）；文件管理写入失败：${body.publicError || '无'}`, 6000)
+        } catch (error) {
+          showToast(error instanceof Error ? error.message : '备份失败', 4000)
+        }
+      }, [showToast])
       const deviceSelfCheck = useCallback(async () => {
         const checks = {
           touch: 'ontouchstart' in window || navigator.maxTouchPoints > 0,
@@ -3391,6 +3405,7 @@ window.__ModuleLoader__.load({
             h('button', { className: 'hw-mini', title: selectedFolder ? `在「${currentFolderLabel(selectedFolder)}」新建笔记` : '在系统区新建笔记', onClick: () => createNote(selectedFolder) }, h(Icon, { name: 'plus', size: 13 }), '新笔记'),
             h('button', { className: 'hw-mini', title: selectedFolder ? `在「${currentFolderLabel(selectedFolder)}」中新建文件夹` : '新建文件夹', onClick: () => setNewFolder({ parentId: selectedFolder, name: '' }) }, h(Icon, { name: 'folder', size: 13 }), '新文件夹'),
             h('button', { className: 'hw-mini', title: '导出全部数据', onClick: exportAll }, h(Icon, { name: 'download', size: 13 })),
+            h('button', { className: 'hw-mini', title: '立即备份（每天自动一次，同日覆盖）', onClick: backupNow }, '备份'),
             h('button', { className: 'hw-mini', title: '导入数据', onClick: () => importInputRef.current && importInputRef.current.click() }, h(Icon, { name: 'upload', size: 13 })),
             h('button', { className: 'hw-mini', title: '设备自检（结果写入控制台）', onClick: deviceSelfCheck }, h(Icon, { name: 'spark', size: 13 })),
           ),
