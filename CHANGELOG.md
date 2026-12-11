@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.26
+- 新增局域网只读下载服务：插件启动后在 `0.0.0.0:18642`（占用则顺延到 18651）开一个小服务，`GET /download?t=<token>` 直接返回最新备份 JSON 并带 `content-disposition` 附件头，任何浏览器打开都会存进「下载」文件夹——绕开鸿蒙沙箱对文件系统的限制。
+- `token` 首次生成后存 `backup/token.txt`，不带 token 一律 403；只读，不提供上传或删除。
+- 笔记库工具栏新增「下载」按钮：点一下取 `GET /api/handwriting-notebook/backup/url` 返回的地址并用新窗口打开下载。
+- `POST /api/handwriting-notebook/backup` 的响应新增 `lanUrl`，`备份` 完的 toast 会提示可以点「下载」。
+- 局域网地址取自首块非回环 IPv4（优先 192.168/10./172.16-31），没有网络时按钮会明确提示"没有可用的下载地址"。
 ## 0.2.25
 - 备份镜像优先写到 DSHM 自己的用户可见目录：`/storage/Users/currentUser/Download/com.dshm.dshclient/思考本备份/handwriting-notebook-latest.json`（DSHM 的 bundleName 是 `com.dshm.dshclient`，这个目录在「文件管理 > 下载」里能直接看到）。
 - 若首选目录不存在或无权限，再依次尝试 `Download`、`Documents`、`Desktop`、`/storage/media/100/local/files/{Docs,Documents,Download}`；并会扫描 `Download` 下名字含 dsh / deepseek / harness 的目录一并尝试。

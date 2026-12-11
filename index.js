@@ -10,6 +10,7 @@ import { promises as fsp, existsSync } from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { randomUUID } from 'node:crypto'
+import http from 'node:http'
 
 export const name = 'handwriting-notebook'
 export const inject = ['tools']
@@ -26,6 +27,8 @@ const BACKUP_REFRESH_MS = 10 * 60 * 1000
 const BACKUP_TICK_MS = 5 * 60 * 1000
 const PUBLIC_EXPORT_FOLDER = '思考本备份'
 const PUBLIC_EXPORT_NAME = 'handwriting-notebook-latest.json'
+const BACKUP_PORT_BASE = Number(process.env.HW_BACKUP_PORT || 18642)
+const BACKUP_TOKEN_FILE = path.join(BACKUP_DIR, 'token.txt')
 const PUBLIC_EXPORT_ROOTS = [
   process.env.DSHM_PUBLIC_DIR || '',
   process.env.DSHM_WORKSPACE || '',
@@ -48,12 +51,13 @@ const API_OP = '/api/handwriting-notebook/op'
 const API_EXPORT = '/api/handwriting-notebook/export'
 const API_IMPORT = '/api/handwriting-notebook/import'
 const API_BACKUP = '/api/handwriting-notebook/backup'
+const API_BACKUP_URL = '/api/handwriting-notebook/backup/url'
 const API_ASR = '/api/handwriting-notebook/asr'
 const API_ACTIVITY = '/api/handwriting-notebook/activity'
 const API_AI_ORGANIZE = '/api/handwriting-notebook/ai/organize'
 const API_AI_STATUS = '/api/handwriting-notebook/ai/status'
 const API_AI_CONFIG = '/api/handwriting-notebook/ai/config'
-const PLUGIN_VERSION = '0.2.25'
+const PLUGIN_VERSION = '0.2.26'
 const AI_CONFIG_FILE = path.join(DATA_HOME, 'config.json')
 const AI_DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 const AI_DEFAULT_MODEL = 'glm-4.7-flash'
@@ -724,6 +728,80 @@ async function mirrorToPublicDir(file) {
   }
   return { error: attempts.length ? attempts[attempts.length - 1].error : '没有可写的公共目录', attempts }
 }
+let backupServer = null
+let backupToken = ''
+let backupPort = 0
+
+async function ensureBackupToken() {
+  if (backupToken) return backupToken
+  try { backupToken = (await fsp.readFile(BACKUP_TOKEN_FILE, 'utf8')).trim() } catch {}
+  if (!backupToken) {
+    backupToken = randomUUID().replace(/-/g, '')
+    try { await fsp.mkdir(BACKUP_DIR, { recursive: true }); await fsp.writeFile(BACKUP_TOKEN_FILE, backupToken, 'utf8') } catch {}
+  }
+  return backupToken
+}
+
+function lanAddresses() {
+  const list = []
+  try {
+    for (const items of Object.values(os.networkInterfaces())) {
+      for (const item of items || []) {
+        if (item && item.family === 'IPv4' && !item.internal) list.push(item.address)
+      }
+    }
+  } catch {}
+  const preferred = list.filter((ip) => /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip))
+  return preferred.length ? preferred : list
+}
+
+async function ensureBackupServer() {
+  if (backupServer) return backupServer
+  const token = await ensureBackupToken()
+  for (let port = BACKUP_PORT_BASE; port < BACKUP_PORT_BASE + 10; port += 1) {
+    const server = http.createServer(async (request, response) => {
+      try {
+        const url = new URL(request.url || '/', `http://127.0.0.1:${port}`)
+        if (url.pathname === '/download') {
+          if (url.searchParams.get('t') !== token) { response.writeHead(403); response.end('forbidden'); return }
+          try {
+            const body = await fsp.readFile(LATEST_BACKUP_FILE)
+            response.writeHead(200, {
+              'content-type': 'application/json; charset=utf-8',
+              'content-disposition': `attachment; filename="handwriting-notebook-${dayStamp()}.json"`,
+              'content-length': body.length,
+              'cache-control': 'no-store',
+            })
+            response.end(body)
+          } catch { response.writeHead(404); response.end('no backup yet') }
+          return
+        }
+        response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+        response.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>思考本备份</title><body style="font-family:system-ui;padding:18px;line-height:1.7"><h3>思考本备份</h3><p><a style="font-size:18px" href="/download?t=${token}">下载最新备份（JSON）</a></p><p style="color:#666;word-break:break-all">沙箱路径：${LATEST_BACKUP_FILE}</p></body>`)
+      } catch { try { response.writeHead(500); response.end('error') } catch {} }
+    })
+    const started = await new Promise((resolve) => {
+      server.once('error', () => resolve(false))
+      server.listen(port, '0.0.0.0', () => resolve(true))
+    })
+    if (started) {
+      backupServer = server
+      backupPort = port
+      if (typeof server.unref === 'function') server.unref()
+      console.log(`[handwriting-notebook] backup http://0.0.0.0:${port}/download?t=***`)
+      return backupServer
+    }
+    try { server.close() } catch {}
+  }
+  return null
+}
+
+function backupLanUrl() {
+  if (!backupPort || !backupToken) return ''
+  const list = lanAddresses()
+  if (!list.length) return ''
+  return `http://${list[0]}:${backupPort}/download?t=${backupToken}`
+}
 function failure(error, status = 400) {
   const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : ''
   return jsonResponse({
@@ -1192,10 +1270,21 @@ function registerRoutes(ctx) {
           for (const attempt of mirror.attempts || []) {
             console.log(`[handwriting-notebook] public ${attempt.ok ? 'ok' : 'fail'} ${attempt.root}${attempt.error ? ` (${attempt.error})` : ''}`)
           }
-          return jsonResponse({ ok: true, notes: result.notes, bytes: result.bytes, file: result.file, publicPath: mirror.path || '', publicError: mirror.error || '', attempts: mirror.attempts || [] })
+          return jsonResponse({ ok: true, notes: result.notes, bytes: result.bytes, file: result.file, publicPath: mirror.path || '', publicError: mirror.error || '', attempts: mirror.attempts || [], lanUrl: backupLanUrl() })
         } catch (error) { return failure(error) }
       },
     }), 'handwriting-notebook: backup')
+    scope.effect(() => scope.connection.fetch.register({
+      path: API_BACKUP_URL,
+      methods: ['GET'],
+      requestBody: 'buffered',
+      fetch: async () => {
+        try {
+          await ensureBackupServer()
+          return jsonResponse({ ok: true, lanUrl: backupLanUrl(), port: backupPort })
+        } catch (error) { return failure(error) }
+      },
+    }), 'handwriting-notebook: backup-url')
 
     scope.effect(() => scope.connection.fetch.register({
       path: API_AI_STATUS,
@@ -1378,6 +1467,11 @@ export function apply(ctx) {
       console.warn(`[handwriting-notebook] backup failed: ${error && error.message}`)
     }
   }
+  void ensureBackupServer().then(() => {
+    const url = backupLanUrl()
+    if (url) console.log(`[handwriting-notebook] backup download ready: ${url}`)
+    else console.warn('[handwriting-notebook] backup download server not started (no LAN ip or port busy)')
+  }).catch((error) => console.warn(`[handwriting-notebook] backup server failed: ${error && error.message}`))
   void runBackup()
   const backupTimer = setInterval(() => { void runBackup() }, BACKUP_TICK_MS)
   if (typeof backupTimer.unref === 'function') backupTimer.unref()
