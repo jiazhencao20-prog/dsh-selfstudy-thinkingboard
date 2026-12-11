@@ -21,17 +21,20 @@ const DATA_HOME = path.join(DSH_HOME, 'handwriting-notebook')
 const NOTES_DIR = path.join(DATA_HOME, 'notes')
 const INDEX_FILE = path.join(DATA_HOME, 'index.json')
 const BACKUP_DIR = path.join(DATA_HOME, 'backup')
-const DAILY_BACKUP_DIR = path.join(BACKUP_DIR, 'daily')
-const DAILY_BACKUP_KEEP = 14
-const DAILY_BACKUP_REFRESH_MS = 60 * 60 * 1000
-const DAILY_BACKUP_TICK_MS = 30 * 60 * 1000
+const LATEST_BACKUP_FILE = path.join(BACKUP_DIR, 'latest.json')
+const BACKUP_REFRESH_MS = 10 * 60 * 1000
+const BACKUP_TICK_MS = 5 * 60 * 1000
 const PUBLIC_EXPORT_FOLDER = '思考本备份'
+const PUBLIC_EXPORT_NAME = 'handwriting-notebook-latest.json'
 const PUBLIC_EXPORT_ROOTS = [
+  process.env.DSHM_PUBLIC_DIR || '',
   '/storage/media/100/local/files/Docs',
   '/storage/media/100/local/files/Documents',
   '/storage/media/100/local/files/Download',
   '/storage/Users/currentUser/Documents',
-]
+  '/storage/Users/currentUser/Download',
+  '/storage/Users/currentUser/Desktop',
+].filter(Boolean)
 const HMS_QUEUE = path.join(DSH_HOME, 'speech-to-text', 'hms-bridge')
 const MAX_NOTE_BYTES = 24 * 1024 * 1024
 const MAX_ASR_BYTES = 20 * 1024 * 1024
@@ -48,7 +51,7 @@ const API_ACTIVITY = '/api/handwriting-notebook/activity'
 const API_AI_ORGANIZE = '/api/handwriting-notebook/ai/organize'
 const API_AI_STATUS = '/api/handwriting-notebook/ai/status'
 const API_AI_CONFIG = '/api/handwriting-notebook/ai/config'
-const PLUGIN_VERSION = '0.2.23'
+const PLUGIN_VERSION = '0.2.24'
 const AI_CONFIG_FILE = path.join(DATA_HOME, 'config.json')
 const AI_DEFAULT_BASE_URL = 'https://open.bigmodel.cn/api/paas/v4'
 const AI_DEFAULT_MODEL = 'glm-4.7-flash'
@@ -674,39 +677,36 @@ async function collectLibrary() {
   return { format: 'dsh-handwriting-notebook', version: 1, exportedAt: now(), origin: index.origin, folders: index.folders, notes }
 }
 
-async function writeDailyBackup(options = {}) {
+async function writeBackup(options = {}) {
   const force = options.force === true
-  await fsp.mkdir(DAILY_BACKUP_DIR, { recursive: true })
-  const day = dayStamp()
-  const file = path.join(DAILY_BACKUP_DIR, `daily-${day}.json`)
+  await fsp.mkdir(BACKUP_DIR, { recursive: true })
   if (!force) {
     try {
-      const stat = await fsp.stat(file)
-      if (Date.now() - stat.mtimeMs < DAILY_BACKUP_REFRESH_MS) return { skipped: true, file, day }
+      const stat = await fsp.stat(LATEST_BACKUP_FILE)
+      if (Date.now() - stat.mtimeMs < BACKUP_REFRESH_MS) return { skipped: true, file: LATEST_BACKUP_FILE }
     } catch {}
   }
   const payload = await collectLibrary()
-  await writeAtomic(file, { ...payload, format: 'dsh-handwriting-notebook-daily', kind: 'daily', day })
-  const names = (await fsp.readdir(DAILY_BACKUP_DIR)).filter((name) => /^daily-\d{4}-\d{2}-\d{2}\.json$/.test(name)).sort()
-  for (const old of names.slice(0, -DAILY_BACKUP_KEEP)) await fsp.rm(path.join(DAILY_BACKUP_DIR, old), { force: true })
-  return { file, day, notes: payload.notes.length, bytes: Buffer.byteLength(JSON.stringify(payload)) }
+  await writeAtomic(LATEST_BACKUP_FILE, { ...payload, format: 'dsh-handwriting-notebook-latest', kind: 'latest', savedAt: now() })
+  return { file: LATEST_BACKUP_FILE, notes: payload.notes.length, bytes: Buffer.byteLength(JSON.stringify(payload)) }
 }
 
 async function mirrorToPublicDir(file) {
-  if (MODE !== 'local') return { skipped: true, reason: 'remote' }
-  let lastError = ''
+  if (MODE !== 'local') return { skipped: true, reason: 'remote', attempts: [] }
+  const attempts = []
   for (const root of PUBLIC_EXPORT_ROOTS) {
+    const dir = path.join(root, PUBLIC_EXPORT_FOLDER)
+    const target = path.join(dir, PUBLIC_EXPORT_NAME)
     try {
-      const dir = path.join(root, PUBLIC_EXPORT_FOLDER)
       await fsp.mkdir(dir, { recursive: true })
-      const target = path.join(dir, path.basename(file))
       await fsp.copyFile(file, target)
-      return { path: target }
+      attempts.push({ root, ok: true })
+      return { path: target, attempts }
     } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error)
+      attempts.push({ root, ok: false, error: error instanceof Error ? error.message : String(error) })
     }
   }
-  return { error: lastError || '没有可写的公共目录' }
+  return { error: attempts.length ? attempts[attempts.length - 1].error : '没有可写的公共目录', attempts }
 }
 function failure(error, status = 400) {
   const code = error && typeof error === 'object' && typeof error.code === 'string' ? error.code : ''
@@ -1171,11 +1171,12 @@ function registerRoutes(ctx) {
       requestBody: 'buffered',
       fetch: async () => {
         try {
-          const result = await writeDailyBackup({ force: true })
+          const result = await writeBackup({ force: true })
           const mirror = await mirrorToPublicDir(result.file)
-          if (mirror.path) console.log(`[handwriting-notebook] backup -> ${mirror.path}`)
-          else if (mirror.error) console.warn(`[handwriting-notebook] public mirror skipped: ${mirror.error}`)
-          return jsonResponse({ ok: true, day: result.day, notes: result.notes, bytes: result.bytes, file: result.file, publicPath: mirror.path || '', publicError: mirror.error || '' })
+          for (const attempt of mirror.attempts || []) {
+            console.log(`[handwriting-notebook] public ${attempt.ok ? 'ok' : 'fail'} ${attempt.root}${attempt.error ? ` (${attempt.error})` : ''}`)
+          }
+          return jsonResponse({ ok: true, notes: result.notes, bytes: result.bytes, file: result.file, publicPath: mirror.path || '', publicError: mirror.error || '', attempts: mirror.attempts || [] })
         } catch (error) { return failure(error) }
       },
     }), 'handwriting-notebook: backup')
@@ -1348,17 +1349,22 @@ export function apply(ctx) {
   void readAiConfig().then((config) => {
     console.log(`[handwriting-notebook] ai configured=${config.configured} model=${config.model} baseUrl=${config.baseUrl}`)
   })
-  const runDailyBackup = async () => {
+  const runBackup = async () => {
     try {
-      const result = await writeDailyBackup()
-      if (result && !result.skipped) console.log(`[handwriting-notebook] daily backup ${result.file} (${result.notes} notes, ${result.bytes} bytes)`)
+      const result = await writeBackup()
+      if (result && !result.skipped) {
+        console.log(`[handwriting-notebook] backup ${result.file} (${result.notes} notes, ${result.bytes} bytes)`)
+        const mirror = await mirrorToPublicDir(result.file)
+        if (mirror.path) console.log(`[handwriting-notebook] public backup -> ${mirror.path}`)
+        else for (const attempt of mirror.attempts || []) console.log(`[handwriting-notebook] public fail ${attempt.root} (${attempt.error})`)
+      }
     } catch (error) {
-      console.warn(`[handwriting-notebook] daily backup failed: ${error && error.message}`)
+      console.warn(`[handwriting-notebook] backup failed: ${error && error.message}`)
     }
   }
-  void runDailyBackup()
-  const dailyBackupTimer = setInterval(() => { void runDailyBackup() }, DAILY_BACKUP_TICK_MS)
-  if (typeof dailyBackupTimer.unref === 'function') dailyBackupTimer.unref()
+  void runBackup()
+  const backupTimer = setInterval(() => { void runBackup() }, BACKUP_TICK_MS)
+  if (typeof backupTimer.unref === 'function') backupTimer.unref()
   registerRoutes(ctx)
   registerTool(ctx)
 }

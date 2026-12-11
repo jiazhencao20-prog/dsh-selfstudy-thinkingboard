@@ -1,41 +1,3 @@
-# 思考本 · handwriting-notebook（DSH 插件）
-
-给 DeepSeek Harness 用的手写思考本：无限画布、笔记库、录音转写、AI 整理、右侧对话。
-
-## 安装
-
-```bash
-# 桌面端
-dsh plugin add github:jiazhencao20-prog/dsh-selfstudy-thinkingboard
-```
-
-插件页里也可以直接粘贴仓库地址安装。装完重启 DSH，新建会话就能看到「思考本」。
-
-## 配置（录音 AI 整理）
-
-`$DSH_HOME/handwriting-notebook/config.json`：
-
-```json
-{
-  "ai": {
-    "provider": "glm",
-    "baseUrl": "https://open.bigmodel.cn/api/paas/v4",
-    "model": "glm-4.7-flash",
-    "organizeModel": "glm-4.7-flash",
-    "apiKey": "你的 Key"
-  }
-}
-```
-
-`organizeModel` 只给「AI 整理」用，`glm-4.7-flash` 免费，撞限流会自动重试一次。
-
-## 触屏 / 手写笔
-
-- 手写笔书写；手指平移、双指缩放
-- **单指双击撤销、单指三击重做**（仅「仅笔」模式下）；也支持双指双击撤销、三指双击重做
-- 触屏工具按钮 40px，笔落笔后 1.2 秒内的触摸不计为点击（手掌抑制）
-
----
 # 思考本 · AI 手写思考空间
 
 一个 DSH 插件：打开就是一张纸，随手写、随手圈、随手问 AI。没有标题弹窗，没有模板选择，没有项目向导。
@@ -182,7 +144,7 @@ localStorage.setItem('dsh.hw.asr', 'http://192.168.1.10:8771')
 - 删除后会同时清理搜索结果与本地缓存，并重新读取宿主索引，避免留下点不开的残影
 - 全文搜索（标题、文字、AI 对话、OCR 字段）
 - 导出 / 导入整个工作区 JSON（含笔迹、图片、对话）；导出用同源 fetch 生成 Blob 下载，不依赖 `window.open`
-- 自动备份（0.2.23 起）：宿主启动时备份一次，之后每 30 分钟检查；同一天只留一个文件、按小时刷新覆盖，保留最近 14 天，路径 `/handwriting-notebook/backup/daily/daily-YYYY-MM-DD.json`。工具栏「备份」按钮可随时立刻备份，toast 会显示篇数、体积与落盘路径
+- 自动备份（0.2.24 起）：只保留一份最新备份 `$DSH_HOME/handwriting-notebook/backup/latest.json`，每次覆盖旧版本（原子写）；启动时备一次，之后每 5 分钟检查、最多每 10 分钟重写。平板端同时尝试镜像到「文件管理」的「思考本备份」文件夹，工具栏「备份」按钮可立即触发并显示实际路径
 - AI 不可用或断网时，书写和本地缓存不受影响；同步失败会显示“离线”
 
 ### 快捷键
